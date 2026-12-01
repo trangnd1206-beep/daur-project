@@ -1,13 +1,13 @@
 Variable,N,Mean,SD,Min,Median,Max
-Asking price (EUR),10105,287814.51,198887.45,45000,235000,1665000
-Price per sqm (EUR),10105,2994.57,1558.87,835.82,2598.59,9259.26
-Living area (sqm),10105,92.95,25.17,39.99,87,200
-Rooms,10105,3.46,0.72,3,3,10
-Year built,9495,1970.49,28.76,1600,1972,2022
-Floor,6708,2.07,1.65,-1,2,20
-Balcony (share),10105,0.76,0.43,0,1,1
-Elevator (share),10105,0.22,0.42,0,0,1
-Fitted kitchen (share),10105,0.31,0.46,0,0,1
-SSI of nearest school,10105,3.4,1.71,1,3,9
-Distance to school (km),10105,0.6,0.35,0,0.54,2
-Pupils at school,10105,277.49,81.38,88,270,637
+Asking price (EUR),9806,292613.82,199701.72,53000,239000,1665000
+Price per sqm (EUR),9806,3014.1,1562.19,841.27,2624.41,9270.56
+Living area (sqm),9806,94.06,24.71,60,88,200
+Rooms,9806,3.47,0.73,3,3,10
+Year built,9209,1970.98,28.9,1600,1972,2022
+Floor,6511,2.08,1.66,-1,2,20
+Balcony (share),9806,0.77,0.42,0,1,1
+Elevator (share),9806,0.23,0.42,0,0,1
+Fitted kitchen (share),9806,0.31,0.46,0,0,1
+SSI of nearest school,9806,3.38,1.71,1,3,9
+Distance to school (km),9806,0.61,0.35,0,0.55,2
+Pupils at school,9806,277.58,81.33,92,270,637

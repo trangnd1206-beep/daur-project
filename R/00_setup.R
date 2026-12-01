@@ -32,8 +32,17 @@ for (p in c(path_processed, path_tables, path_figures)) {
 # ---- Analysis settings --------------------------------------------------------
 settings <- list(
   state          = "North Rhine-Westphalia",
-  min_rooms      = 3,     # family-sized apartments: 3 rooms or more
+  # Family-sized apartments: at least 3 rooms (e.g. living room + 2 bedrooms,
+  # i.e. room for at least one child) AND at least 60 sqm. The area rule drops
+  # small "3-room" flats with tiny rooms that are not realistic family homes.
+  min_rooms      = 3,
+  min_area       = 60,
   max_dist_km    = 2,     # max distance grid cell centre -> nearest elementary school
+  # Donut design: "near" vs. "far" from the nearest elementary school,
+  # leaving out a ring in between where the near/far status is uncertain
+  # (locations are only known at the 1 km grid level).
+  donut_near_km  = 0.5,
+  donut_far_km   = c(1, 3),
   school_type    = 2,     # 2 = Grundschule (elementary school), see keys.xlsx
   trim_quantiles = c(0.01, 0.99)  # trim extreme price per sqm values
 )

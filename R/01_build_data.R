@@ -2,13 +2,15 @@
 # 01_build_data.R
 # Builds the analysis sample:
 #   NRW apartments for sale (2022 cross-section, RWI-GEO-RED campus file)
-#   with 3+ rooms, linked to the nearest elementary school (Grundschule)
+#   that are family-sized (3+ rooms and 60+ sqm), linked to the nearest
+#   elementary school (Grundschule)
 #   within 2 km, and that school's 2022 School Social Index (Sozialindexstufe).
 #
 # Input : data/raw/CampusFile_WK_2022.csv
 #         data/raw/school_data/{distance_to_schools.csv, 2022_social_index.csv,
 #                               school_data.xlsx, number_pupils.xlsx}
 # Output: data/processed/apartments_ssi.rds   (analysis sample)
+#         data/processed/apartments_ssi_anydist.rds (no 2 km rule, for the donut design)
 #         data/processed/schools_by_cell.rds  (grid cell -> nearest school + SSI)
 #         output/tables/sample_flow.csv       (observations kept at each step)
 # =============================================================================
@@ -75,7 +77,9 @@ apartments <- wk_raw |>
     ad_month      = adat
   ) |>
   filter(!is.na(rooms), rooms >= settings$min_rooms) |>
-  log_step("3 or more rooms") |>
+  log_step("Family-sized: 3 or more rooms") |>
+  filter(!is.na(living_area), living_area >= settings$min_area) |>
+  log_step("Family-sized: 60 sqm or more") |>
   filter(!is.na(price_sqm), price_sqm > 0) |>
   log_step("Valid price per sqm")
 
@@ -125,10 +129,29 @@ ssi <- read_delim(file.path(path_schools, "2022_social_index.csv"), delim = ";",
 
 school_info <- read_excel(file.path(path_schools, "school_data.xlsx")) |>
   transmute(school_ID         = as.integer(school_ID),
+            school_type_code  = school_type,
             school_name       = school_name_short,
             school_city       = city_name,
             school_private    = legal_form == 2,
-            gov_district      = as.integer(district))
+            gov_district      = as.integer(district),
+            school_mun        = as.integer(municipality_code),
+            school_kreis      = school_mun %/% 1000)   # first 4-5 digits = district (Kreis)
+
+# Median SSI of ALL elementary schools in the same municipality / district.
+# Used for the binary comparison: is the nearest school above the local median?
+local_median <- school_info |>
+  filter(school_type_code %in% c("02", "2")) |>
+  inner_join(filter(ssi, !is.na(ssi)), by = "school_ID")
+mun_median   <- local_median |>
+  group_by(school_mun) |>
+  summarise(ssi_median_mun = median(ssi), n_schools_mun = n(), .groups = "drop")
+kreis_median <- local_median |>
+  group_by(school_kreis) |>
+  summarise(ssi_median_kreis = median(ssi), .groups = "drop")
+school_info  <- school_info |>
+  select(-school_type_code) |>
+  left_join(mun_median,   by = "school_mun") |>
+  left_join(kreis_median, by = "school_kreis")
 
 pupils <- read_excel(file.path(path_schools, "number_pupils.xlsx")) |>
   transmute(school_ID = as.integer(school_ID), n_pupils = as.numeric(number_pupils))
@@ -141,28 +164,35 @@ schools <- nearest_school |>
   left_join(rename(ssi, school2_ID = school_ID, ssi2 = ssi), by = "school2_ID")
 
 # -----------------------------------------------------------------------------
-# 3. Link apartments to schools and apply the 2 km rule
+# 3. Link apartments to schools, trim prices, apply the 2 km rule
 # -----------------------------------------------------------------------------
-analysis <- apartments |>
+linked <- apartments |>
   inner_join(schools, by = "ergg_1km") |>
   log_step("Grid cell matched to an elementary school") |>
-  filter(dist_km <= settings$max_dist_km) |>
-  log_step("Nearest elementary school within 2 km") |>
   filter(!is.na(ssi)) |>
-  log_step("School has an SSI value")
+  log_step("Nearest school has an SSI value")
 
 # Trim extreme prices per sqm (1st and 99th percentile)
-cut <- quantile(analysis$price_sqm, settings$trim_quantiles)
-analysis <- analysis |>
+cut <- quantile(linked$price_sqm, settings$trim_quantiles)
+linked <- linked |>
   filter(between(price_sqm, cut[1], cut[2])) |>
   log_step(sprintf("Price per sqm between %.0f and %.0f EUR (1%%/99%%)", cut[1], cut[2]))
 
 # -----------------------------------------------------------------------------
 # 4. Final variables and save
 # -----------------------------------------------------------------------------
-analysis <- analysis |>
+linked <- linked |>
   mutate(
     log_price_sqm = log(price_sqm),
+    # Binary SSI measure: nearest school above the median SSI of all
+    # elementary schools in its municipality (or district, for robustness)
+    high_ssi_mun   = ssi > ssi_median_mun,
+    high_ssi_kreis = ssi > ssi_median_kreis,
+    # Donut design: near / far from the nearest elementary school
+    distance_ring = case_when(
+      dist_km <= settings$donut_near_km ~ "near",
+      dist_km >  settings$donut_far_km[1] & dist_km <= settings$donut_far_km[2] ~ "far",
+      TRUE ~ NA_character_),
     ssi_f         = factor(ssi, levels = 1:9),
     ssi_group     = cut(ssi, c(0, 3, 6, 9),
                         labels = c("Low need (1-3)", "Medium (4-6)", "High need (7-9)")),
@@ -177,9 +207,16 @@ analysis <- analysis |>
          fitted_kitchen, cellar, guest_wc, condition, equipment, flat_type, offerer,
          days_online, big_city,
          school_ID, school_name, school_city, school_private, gov_district, n_pupils,
-         dist_km, ssi, ssi_f, ssi_group, school2_ID, dist2_km, ssi2)
+         dist_km, distance_ring, ssi, ssi_f, ssi_group, school2_ID, dist2_km, ssi2,
+         school_mun, ssi_median_mun, n_schools_mun, high_ssi_mun,
+         ssi_median_kreis, high_ssi_kreis)
+
+analysis <- linked |>
+  filter(dist_km <= settings$max_dist_km) |>
+  log_step("Nearest elementary school within 2 km (final sample)")
 
 saveRDS(analysis, file.path(path_processed, "apartments_ssi.rds"))
+saveRDS(linked,   file.path(path_processed, "apartments_ssi_anydist.rds"))  # donut design
 saveRDS(schools,  file.path(path_processed, "schools_by_cell.rds"))   # reused by 01b
 write_csv(flow, file.path(path_tables, "sample_flow.csv"))
 

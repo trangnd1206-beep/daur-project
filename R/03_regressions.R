@@ -9,7 +9,8 @@
 # school share the same SSI value.
 #
 # Input : data/processed/apartments_ssi.rds, data/processed/rentals_ssi.rds
-# Output: output/tables/tab4_main_regressions.csv / .md
+# Output: output/tables/tab4a_binary_regressions.csv / .md  (lead result)
+#         output/tables/tab4_main_regressions.csv / .md
 #         output/tables/tab5_robustness.csv / .md
 #         output/tables/tab6_ssi_levels.csv
 #         output/figures/fig6_ssi_level_effects.png
@@ -94,6 +95,28 @@ fmt_table <- function(tab) {
 # =============================================================================
 # Main models
 # =============================================================================
+# Step A (lead result): simple binary comparison.
+# high_ssi_mun = nearest school's SSI is ABOVE the median SSI of all elementary
+# schools in its municipality. Coefficient = % price difference between
+# apartments near "above-median" and "at/below-median" schools.
+b1 <- run("log_price_sqm ~ high_ssi_mun", sales)
+b2 <- run(paste("log_price_sqm ~ high_ssi_mun +", controls), sales)
+b3 <- run(paste("log_price_sqm ~ high_ssi_mun +", controls), sales, fe = "~ municipality + ad_month")
+b4 <- run(paste("log_price_sqm ~ high_ssi_kreis +", controls), sales, fe = "~ municipality + ad_month")
+
+binary <- bind_rows(
+  ssi_row(b1, "(1) Above municipal median, no controls", sales, term = "high_ssi_munTRUE"),
+  ssi_row(b2, "(2) + apartment controls", sales, term = "high_ssi_munTRUE"),
+  ssi_row(b3, "(3) + municipality & month FE", sales, term = "high_ssi_munTRUE"),
+  ssi_row(b4, "(4) Above district median instead", sales, term = "high_ssi_kreisTRUE")
+)
+write_csv(binary, file.path(path_tables, "tab4a_binary_regressions.csv"))
+writeLines(kable(fmt_table(binary) |> rename(`High-SSI coefficient` = `SSI coefficient`,
+                                             `% difference` = `% per SSI level`),
+                 format = "pipe"),
+           file.path(path_tables, "tab4a_binary_regressions.md"))
+
+# Step B: per-level estimate (one SSI point)
 m1 <- run("log_price_sqm ~ ssi", sales)
 m2 <- run(paste("log_price_sqm ~ ssi +", controls), sales)
 m3 <- run(paste("log_price_sqm ~ ssi +", controls), sales, fe = "~ municipality + ad_month")
@@ -159,6 +182,10 @@ r2 <- run(spec, no_big,  fe)
 r3 <- run(paste("log_price_sqm ~ ssi_avg +", controls), public2, fe)
 r4 <- run(paste("log_rent_sqm ~ ssi +", controls), rentals, fe)
 r5 <- run(paste(spec, "+ log(n_pupils)"), filter(sales, !is.na(n_pupils)), fe)
+big_flats <- filter(sales, living_area >= 75)
+r6 <- run(spec, big_flats, fe)
+# * Rental and sale apartments differ systematically (location, size, quality,
+#   owner-occupiers vs. tenants), so the two estimates are not directly comparable.
 
 robust <- bind_rows(
   ssi_row(m3, "Baseline (model 3)", sales),
@@ -166,11 +193,12 @@ robust <- bind_rows(
   ssi_row(r2, "Without big cities", no_big),
   ssi_row(r3, "Average SSI of two nearest schools", public2, term = "ssi_avg"),
   ssi_row(r5, "Control for school size", filter(sales, !is.na(n_pupils))),
-  ssi_row(r4, "Rents instead of prices (WM 2022)", rentals)
+  ssi_row(r6, "Larger family flats (75+ sqm)", big_flats),
+  ssi_row(r4, "Rents instead of prices (WM 2022)*", rentals)
 )
 write_csv(robust, file.path(path_tables, "tab5_robustness.csv"))
 writeLines(kable(fmt_table(robust), format = "pipe"),
            file.path(path_tables, "tab5_robustness.md"))
 
-print(fmt_table(main)); print(fmt_table(robust))
+print(as.data.frame(fmt_table(binary))); print(as.data.frame(fmt_table(main))); print(as.data.frame(fmt_table(robust)))
 message("Regression tables and figure written to output/.")

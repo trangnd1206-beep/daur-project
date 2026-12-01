@@ -1,7 +1,7 @@
 # =============================================================================
 # 01b_build_rent_data.R
 # Builds the same sample for apartments FOR RENT (robustness check):
-# NRW, 3+ rooms, nearest elementary school within 2 km, valid SSI.
+# NRW, family-sized (3+ rooms, 60+ sqm), nearest elementary school within 2 km, valid SSI.
 # Uses the school linkage saved by 01_build_data.R.
 #
 # Input : data/raw/CampusFile_WM_2022.csv, data/processed/schools_by_cell.rds
@@ -46,6 +46,7 @@ rentals <- read_csv(file.path(path_raw, "CampusFile_WM_2022.csv"),
     flat_type      = to_cat(kategorie_Wohnung)
   ) |>
   filter(!is.na(rooms), rooms >= settings$min_rooms,
+         !is.na(living_area), living_area >= settings$min_area,
          !is.na(rent_sqm), rent_sqm > 0,
          grepl("^[0-9]+_[0-9]+$", ergg_1km)) |>
   distinct(obid, .keep_all = TRUE) |>

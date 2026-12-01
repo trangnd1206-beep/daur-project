@@ -1,0 +1,11 @@
+step,n
+"All apartment listings (Germany, WK 2022)",149747
+In North Rhine-Westphalia,36076
+3 or more rooms,22588
+Valid price per sqm,22588
+After removing flagged duplicates,19772
+Grid cell known (not anonymised),14983
+Grid cell matched to an elementary school,14983
+Nearest elementary school within 2 km,14726
+School has an SSI value,10313
+Price per sqm between 834 and 9269 EUR (1%/99%),10105

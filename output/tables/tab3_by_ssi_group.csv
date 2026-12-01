@@ -1,0 +1,4 @@
+ssi_group,n_apartments,n_schools,mean_price_sqm,median_price_sqm,mean_living_area,mean_rooms,mean_year_built,share_balcony,share_elevator,share_big_city,mean_dist_km
+Low need (1-3),6106,943,3228.19,2827.36,94.18,3.45,1973.57,0.79,0.23,0.28,0.65
+Medium (4-6),3466,405,2728.25,2352.87,91.19,3.47,1967.13,0.72,0.23,0.29,0.54
+High need (7-9),533,59,2050.07,1809.09,90.23,3.49,1956.39,0.64,0.18,0.27,0.46

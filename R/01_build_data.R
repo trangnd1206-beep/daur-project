@@ -9,6 +9,7 @@
 #         data/raw/school_data/{distance_to_schools.csv, 2022_social_index.csv,
 #                               school_data.xlsx, number_pupils.xlsx}
 # Output: data/processed/apartments_ssi.rds   (analysis sample)
+#         data/processed/schools_by_cell.rds  (grid cell -> nearest school + SSI)
 #         output/tables/sample_flow.csv       (observations kept at each step)
 # =============================================================================
 
@@ -17,7 +18,8 @@ source(here::here("R", "00_setup.R"))
 # Small helper that records how many listings survive each step
 flow <- tibble(step = character(), n = integer())
 log_step <- function(df, label) {
-  flow <<- add_row(flow, step = label, n = nrow(df))
+  n <- nrow(df)   # evaluate df first, so earlier steps in a pipe are logged first
+  flow <<- add_row(flow, step = label, n = n)
   message(sprintf("%-55s %7d", label, nrow(df)))
   df
 }
@@ -178,6 +180,7 @@ analysis <- analysis |>
          dist_km, ssi, ssi_f, ssi_group, school2_ID, dist2_km, ssi2)
 
 saveRDS(analysis, file.path(path_processed, "apartments_ssi.rds"))
+saveRDS(schools,  file.path(path_processed, "schools_by_cell.rds"))   # reused by 01b
 write_csv(flow, file.path(path_tables, "sample_flow.csv"))
 
 message("\nSaved ", nrow(analysis), " apartments linked to ",

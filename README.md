@@ -31,14 +31,35 @@ data/raw/
 ## How to run
 
 1. Open `daur-project.Rproj` in RStudio.
-2. Install the packages listed at the top of `R/00_setup.R` (once).
-3. Run the scripts in order:
+2. Install the packages once:
+   `install.packages(c("here", "dplyr", "tidyr", "readr", "readxl", "ggplot2", "scales", "estimatr", "broom", "knitr", "rmarkdown"))`
+3. Run the scripts in order (each one sources `00_setup.R`):
 
 | Script | What it does | Output |
 |---|---|---|
 | `R/00_setup.R` | Packages, paths, settings | |
-| `R/01_build_data.R` | Builds the analysis sample | `data/processed/apartments_ssi.rds`, `output/tables/sample_flow.csv` |
+| `R/01_build_data.R` | Builds the analysis sample (apartments for sale) | `data/processed/apartments_ssi.rds`, `output/tables/sample_flow.csv` |
+| `R/01b_build_rent_data.R` | Same sample for apartments for rent (robustness) | `data/processed/rentals_ssi.rds` |
 | `R/02_descriptives.R` | Summary tables and charts | `output/tables/tab1-3_*.csv`, `output/figures/fig1-5_*.png` |
+| `R/03_regressions.R` | Main regressions, SSI levels, robustness checks | `output/tables/tab4-6_*`, `output/figures/fig6_*.png` |
+| `R/04_panel_extension.R` | Houses 2007-2022: has the SSI gap changed over time? | `output/tables/tab7*`, `output/figures/fig7-8_*.png` |
+| `slides/presentation.Rmd` | Slide deck, built from the outputs above | `slides/presentation.pptx` (Knit in RStudio) |
+
+## Main results
+
+| | % price per sqm per SSI level |
+|---|---|
+| No controls | -6.8% |
+| + apartment controls | -4.8% |
+| + municipality and month fixed effects (preferred) | **-3.1%** |
+
+Compared with apartments near an SSI 1 school, apartments near an SSI 7 school are
+about 17% cheaper per sqm (same municipality, similar apartment). The result holds
+for a 1 km radius, outside the big cities, with school size as a control, using
+the average SSI of the two nearest schools, and for rents (-1.1%). For houses in
+Dortmund, Duisburg, Duesseldorf and Essen, the gap has been stable at about
+-5% per SSI level between 2007 and 2022. All estimates are significant at 1%;
+standard errors are clustered by school. These are associations, not causal effects.
 
 ## Sample construction (`R/01_build_data.R`)
 

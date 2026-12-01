@@ -38,6 +38,7 @@ data/raw/
 |---|---|---|
 | `R/00_setup.R` | Packages, paths, settings | |
 | `R/01_build_data.R` | Builds the analysis sample | `data/processed/apartments_ssi.rds`, `output/tables/sample_flow.csv` |
+| `R/02_descriptives.R` | Summary tables and charts | `output/tables/tab1-3_*.csv`, `output/figures/fig1-5_*.png` |
 
 ## Sample construction (`R/01_build_data.R`)
 

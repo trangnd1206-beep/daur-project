@@ -1,0 +1,139 @@
+---
+title: "Is it the school or the neighbourhood?"
+subtitle: "School Social Index and asking prices of family apartments in NRW: a within-neighbourhood design"
+author: "Thanh Nguyen · Data Analysis Using R · Project outline"
+date: "December 2026"
+output:
+  powerpoint_presentation:
+    slide_level: 2
+---
+
+```{r setup, include = FALSE}
+# Reads the outputs of R/01, R/10-R/13, so run those first.
+knitr::opts_chunk$set(echo = FALSE, message = FALSE, warning = FALSE)
+library(readr); library(dplyr); library(knitr)
+tab  <- function(f) read_csv(here::here("output", "tables", f), show_col_types = FALSE)
+fig  <- function(f) here::here("output", "figures", f)
+flow <- tab("sample_flow_all_sizes.csv")
+a    <- tab("tab4_main_regressions.csv")
+wc   <- tab("tab8_within_cell.csv")
+bd   <- tab("tab10_boundary.csv")
+pct  <- function(x) sprintf("%+.1f%%", x)
+sig  <- function(p) case_when(p < 0.01 ~ "***", p < 0.05 ~ "**", p < 0.1 ~ "*", TRUE ~ "")
+```
+
+## Research question
+
+**How is the School Social Index (SSI) of the nearest elementary school associated with asking prices per m² of family-sized apartments (3+ rooms) within 2 km of the school in NRW?**
+
+- Sharper version: **is the price gap a school effect, or just a neighbourhood effect?**
+- If buyers pay for the school, the gap should be larger for **family-sized** apartments than for small ones in the **same neighbourhood**
+- Contribution: a new, purely social school index for NRW, and a design based on apartment size that works with 1 km grid data
+
+## Motivation
+
+- Since 2022, NRW publishes an SSI for every school, from **1 (least)** to **9 (most challenging)**, based on child poverty, migration, non-German family language and special needs
+- A simple comparison shows a clear gradient: **`r pct(a$pct_effect[3])` per SSI level** within a municipality (first approach)
+- But the SSI measures the social mix of the **neighbourhood** around the school, and buyers value that directly
+- Since 2008, NRW has had no mandatory elementary catchment areas, but children are entitled to a place at the nearest school, so the nearest school is the relevant one
+
+## Related literature
+
+- **Black (1999, QJE)**: compares houses on either side of school attendance boundaries in Massachusetts; the effect of test scores is about half the naive estimate
+- **Bayer, Ferreira & McMillan (2007, JPE)**: boundary fixed effects plus neighbour demographics; much of the school premium is about neighbours
+- **Fack & Grenet (2010, J Public Econ)**: Paris boundaries; the premium is smaller where private schools offer an alternative
+- **Gibbons, Machin & Silva (2013, JUE)**: England, boundary discontinuities in primary school performance
+
+## Data
+
+- **RWI-GEO-RED 2022 campus file**: apartments for sale (ImmobilienScout24), **all sizes**, location on a 1 km grid
+- **NRW school data**: SSI 2022, school register, pupil numbers
+- **Distances**: grid cell centre to the two nearest schools of each type
+- Family = **3+ rooms**; comparison group = **1–2 rooms**
+
+## Data processing
+
+```{r}
+flow |> mutate(n = format(n, big.mark = ",")) |> kable(col.names = c("Step", "Listings"))
+```
+
+::: notes
+The largest drop is the Cologne government district, which has no SSI values in 2022. Prices are trimmed at the 1st and 99th percentile within each size group.
+:::
+
+## Raw data: both sizes fall with the SSI
+
+```{r, out.width = "100%"}
+include_graphics(fig("fig11_price_by_ssi_size.png"))
+```
+
+## Empirical model 1 (main): family vs. small in the same 1 km cell
+
+**log(p_icm) = β · (SSI_c × Family_i) + rooms_i + X_i'γ + cell FE_c + month FE_m + ε**
+
+- **Grid-cell FE** absorb everything that apartments in a cell share: neighbourhood income, amenities, location, and the SSI level itself
+- **β**: how the family premium changes with the SSI. If families pay for schools, β < 0
+- X: area, building age, condition, quality, type, floor, balcony, elevator, kitchen, cellar, guest WC
+- SEs clustered by school; `estimatr::lm_robust`
+- Placebo: 2 rooms vs. 1 room (neither is family-sized), where β should be about 0
+
+## Empirical model 2 (robustness): neighbouring cells across a school boundary
+
+**log(p_ipm) = β · SSI_s(i) + X_i'γ + pair FE_p + month FE_m + ε**
+
+- Pair = two **adjacent 1 km cells** whose nearest elementary school differs
+- `r format(bd$n_pairs[2], big.mark = ",")` boundary pairs; β is identified only by the SSI difference across the boundary
+- Close to Black (1999), but with grid cells instead of exact attendance boundaries
+
+## Preliminary results
+
+```{r}
+bind_rows(
+  wc |> filter(grepl("^\\(1\\)|^\\(2\\)|^\\(5\\)", model)),
+  bd |> filter(grepl("municipality FE|family flats\\)", model))
+) |>
+  transmute(Model = model,
+            `% per SSI level` = paste0(pct(pct_effect), sig(p_value)),
+            SE = sprintf("(%.4f)", se),
+            N = format(n, big.mark = ",")) |>
+  kable()
+```
+
+::: notes
+Within a municipality, prices fall by about 2 to 4% per SSI level. Across neighbouring cells the gap shrinks to about 1%. Within the same cell, family apartments do not lose more than small ones. This suggests most of the gradient is neighbourhood, not school-specific demand from families. The placebo is also slightly negative, so the size comparison is not perfect.
+:::
+
+## Boundary pairs: a smaller but clear gradient
+
+```{r, out.width = "100%"}
+include_graphics(fig("fig10_boundary_pairs.png"))
+```
+
+## Family premium by SSI group
+
+```{r, out.width = "100%"}
+include_graphics(fig("fig9_family_premium_by_ssi.png"))
+```
+
+::: notes
+Point estimate for SSI 7–9 is about −9% but imprecise. There are few listings near high-need schools.
+:::
+
+## Issues with the strategy
+
+- **Small apartments are an imperfect control**: couples planning children also care about schools, so β is a lower bound. The placebo (2 vs. 1 room) is not zero
+- **Different buyers and supply**: small units are more often bought by investors, and new builds differ by size; controls catch only part of this
+
+## Issues with the strategy (continued)
+
+- **1 km grid**: the "nearest school" and the boundaries are approximate, which biases β towards 0
+- **School choice**: with no binding catchments, the nearest school is not always the attended school
+- **Missing data**: no SSI for the Cologne government district; asking prices, not transaction prices
+- **Stacked pairs**: cells appear in several pairs, so SEs are clustered by school
+
+## Next steps
+
+- Heterogeneity: big cities vs. rest, region type (`region_data.csv`), share of families
+- Rents (WM 2022): same within-cell design for renters
+- Secondary schools: control for the nearest Gymnasium's SSI
+- Repository: one GitHub issue per step, feature branches and pull requests

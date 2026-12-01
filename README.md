@@ -80,3 +80,33 @@ standard errors are clustered by school. These are associations, not causal effe
 - Location is only known at the 1 km grid level, so "within 2 km" and "nearest school"
   refer to the grid cell centre, not the exact address.
 - Asking prices, not transaction prices.
+
+## Alternative design: is it the school or the neighbourhood?
+
+Branch `feature/within-cell-design`. The SSI mostly measures the social mix of the
+neighbourhood, so the gradient above may reflect neighbourhood quality rather than
+the school. Two designs remove most neighbourhood differences:
+
+| Script | What it does | Output |
+|---|---|---|
+| `R/10_build_all_sizes.R` | Same sample as `01`, but all apartment sizes; `family` = 3+ rooms (run `01` first) | `data/processed/apartments_all_ssi.rds`, `output/tables/sample_flow_all_sizes.csv` |
+| `R/11_within_cell_model.R` | **Design 1 (main):** `log(price_sqm) ~ SSI x Family + controls + grid-cell FE + month FE` | `tab8_within_cell.*`, `tab9_within_cell_groups.csv`, `fig9_*.png` |
+| `R/12_boundary_robustness.R` | **Design 2 (robustness):** adjacent 1 km cells with different nearest schools, pair FE | `tab10_boundary.*`, `fig10_*.png` |
+| `R/13_design1_descriptives.R` | Median price per sqm by SSI for small vs. family apartments | `tab11_size_by_ssi.csv`, `fig11_*.png` |
+| `slides/outline_design1.Rmd` | Project outline slides for this design | `slides/outline_design1.pptx` |
+
+**Preliminary results** (% per SSI level, SEs clustered by school):
+
+| Specification | Estimate |
+|---|---|
+| Municipality FE, all sizes (SSI level) | -2.2%*** |
+| Grid-cell FE: extra gradient for family apartments (SSI x family) | -0.7% (n.s.) |
+| Placebo: 2 rooms vs. 1 room | -1.4%** |
+| Boundary sample, municipality FE | -3.6%*** |
+| Boundary pair FE (family apartments) | -1.2%*** |
+
+Comparing neighbouring cells across a school boundary shrinks the gap from about
+-3.6% to -1.2% per SSI level. Within the same cell, family apartments do not lose
+significantly more than small ones. Most of the SSI gradient looks like a
+neighbourhood effect, and only a small part is linked to the school itself.
+`lm_robust` from `estimatr` is used for all models (no `fixest` needed).

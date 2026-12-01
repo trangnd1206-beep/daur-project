@@ -1,0 +1,11 @@
+step,n
+"All apartment listings (Germany, WK 2022)",149747
+In North Rhine-Westphalia,36076
+Number of rooms known (1 or more),36071
+Valid price per sqm,36071
+After removing flagged duplicates,31503
+Grid cell known (not anonymised),24333
+Nearest elementary school within 2 km,23973
+School has an SSI value,16641
+Price per sqm within 1%/99% (by size group),16306
+  of which in cells with both small and family apartments,12954

@@ -1,0 +1,159 @@
+---
+title: "School quality signals and apartment prices"
+subtitle: "The School Social Index and asking prices of family apartments in North Rhine-Westphalia"
+author: "Thanh Nguyen · Data Analysis Using R"
+date: "December 2026"
+output:
+  powerpoint_presentation:
+    slide_level: 2
+---
+
+```{r setup, include = FALSE}
+# Slides read the tables and figures produced by R/01-04, so run those first.
+knitr::opts_chunk$set(echo = FALSE, message = FALSE, warning = FALSE)
+library(readr); library(dplyr); library(knitr)
+tab  <- function(f) read_csv(here::here("output", "tables", f), show_col_types = FALSE)
+fig  <- function(f) here::here("output", "figures", f)
+flow <- tab("sample_flow.csv")
+main <- tab("tab4_main_regressions.csv")
+rob  <- tab("tab5_robustness.csv")
+lvl  <- tab("tab6_ssi_levels.csv")
+grp  <- tab("tab3_by_ssi_group.csv")
+pyr  <- tab("tab7_panel_ssi_by_year.csv")
+n_final <- format(tail(flow$n, 1), big.mark = ",")
+b3   <- main$pct_effect[3]
+pct  <- function(x) sprintf("%.1f%%", x)
+```
+
+## Research question
+
+**How is the School Social Index (SSI) of the nearest elementary school associated with asking prices per m² of family-sized apartments (3+ rooms) within 2 km of the school in NRW?**
+
+- Families care about schools, and NRW assigns elementary schools by catchment area
+- Since 2022, NRW publishes a **School Social Index** from 1 (least) to 9 (most challenging), based on child poverty, non-German family language, migration and special needs
+- If buyers value it, it should show up in housing prices
+
+## Data
+
+- **Apartments for sale, 2022**: RWI-GEO-RED campus file (ImmobilienScout24 listings), location at 1 km grid level
+- **Schools**: NRW school register, pupil numbers, **SSI 2022**
+- **Distances**: grid cell centre to the two nearest schools of each type
+- **Robustness**: apartments for rent 2022
+- **Extension**: panel of houses for sale in large cities, 2007 to 2022
+
+## Sample construction
+
+```{r}
+flow |> mutate(n = format(n, big.mark = ",")) |>
+  kable(col.names = c("Step", "Listings"))
+```
+
+::: notes
+Final sample: `r n_final` apartments. The SSI file has no values for the Cologne government district, which explains the largest drop.
+:::
+
+## Raw data: prices fall as the SSI rises
+
+```{r, out.width = "100%"}
+include_graphics(fig("fig2_price_by_ssi.png"))
+```
+
+## But apartments near high-need schools also differ
+
+```{r, out.width = "100%"}
+include_graphics(fig("fig4_features_by_ssi.png"))
+```
+
+::: notes
+Near high-need schools, buildings are older and less often have a balcony or elevator, so we need controls.
+:::
+
+## Empirical strategy
+
+**log(price per m²) = α + β · SSI + X'γ + municipality FE + month FE + ε**
+
+- **SSI**: index of the nearest elementary school within 2 km
+- **X**: size, rooms, building age, condition, quality, flat type, floor, balcony, elevator, kitchen, cellar, guest WC
+- **Municipality FE**: we compare apartments within the same municipality
+- **Month FE**: listing month
+- Standard errors clustered by school (OLS with `estimatr::lm_robust`)
+
+## Main result: about `r pct(b3)` per SSI level
+
+```{r}
+main |>
+  transmute(Model = model,
+            `β (SSI)` = sprintf("%.4f", coef),
+            SE = sprintf("(%.4f)", se),
+            `% per SSI level` = pct(pct_effect),
+            N = format(n, big.mark = ","),
+            `R²` = sprintf("%.2f", r2)) |>
+  kable()
+```
+
+::: notes
+Within a municipality, one SSI level higher goes with `r pct(b3)` lower asking prices per m². All estimates are significant at 1%. Controls and fixed effects cut the raw estimate by more than half.
+:::
+
+## The relationship is roughly linear across SSI levels
+
+```{r, out.width = "100%"}
+include_graphics(fig("fig6_ssi_level_effects.png"))
+```
+
+## Robustness: the result holds in every check
+
+```{r}
+rob |>
+  transmute(Specification = model,
+            `% per SSI level` = pct(pct_effect),
+            SE = sprintf("(%.4f)", se),
+            N = format(n, big.mark = ",")) |>
+  kable()
+```
+
+::: notes
+The sign and significance hold everywhere. The effect is smaller for rents and outside the big cities.
+:::
+
+## Extension: has the gap changed since 2007?
+
+```{r, out.width = "100%"}
+include_graphics(fig("fig7_panel_price_index.png"))
+```
+
+## In percent, the gap has been stable
+
+```{r, out.width = "100%"}
+include_graphics(fig("fig8_panel_ssi_gap_by_year.png"))
+```
+
+::: notes
+Houses in Dortmund, Duisburg, Düsseldorf and Essen: about `r pct(mean(pyr$pct))` per SSI level on average, with no significant trend between 2007 and 2022.
+:::
+
+## Conclusion
+
+- A higher (more challenging) SSI of the nearest elementary school goes with **lower asking prices**: about **`r pct(b3)` per SSI level** after controls and municipality fixed effects
+- Comparing SSI 1 with SSI 7, that is about **`r pct(lvl$pct_coef[lvl$ssi == 7])`**
+- The pattern is robust to radius, school size, excluding big cities and using rents, and it has been stable over time
+
+## Limitations
+
+- **Association, not causation**: the SSI captures neighbourhood poverty, which buyers also value directly
+- Location is only known at 1 km grid level, so the nearest school is approximate
+- Asking prices, not transaction prices
+- No SSI data for the Cologne government district
+- The panel extension covers houses and assumes the 2022 SSI applies to earlier years
+
+## Appendix: big cities vs. rest of NRW
+
+```{r, out.width = "100%"}
+include_graphics(fig("fig3_price_by_ssi_city.png"))
+```
+
+## Appendix: distance to the school
+
+```{r, out.width = "100%"}
+include_graphics(fig("fig5_price_vs_distance.png"))
+```

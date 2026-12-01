@@ -76,10 +76,11 @@ apartments <- wk_raw |>
     duplicate_of  = to_num(duplicateid),
     ad_month      = adat
   ) |>
-  filter(!is.na(rooms), rooms >= settings$min_rooms) |>
-  log_step("Family-sized: 3 or more rooms") |>
-  filter(!is.na(living_area), living_area >= settings$min_area) |>
-  log_step("Family-sized: 60 sqm or more") |>
+  filter(!is.na(rooms), !is.na(living_area)) |>
+  log_step("Rooms and living area known") |>
+  # Family-sized flag; the filter itself is applied at the end, so that the
+  # pooled sample (all apartment sizes) can be shown next to the family sample
+  mutate(family = rooms >= settings$min_rooms & living_area >= settings$min_area) |>
   filter(!is.na(price_sqm), price_sqm > 0) |>
   log_step("Valid price per sqm")
 
@@ -201,7 +202,7 @@ linked <- linked |>
                         labels = c("<1919", "1919-48", "1949-70", "1971-90", "1991-2010", ">2010")),
     big_city      = municipality %in% c(5315000, 5913000, 5112000, 5111000, 5113000)  # Cologne, Dortmund, Duisburg, Düsseldorf, Essen
   ) |>
-  select(obid, ad_month, municipality, district, ergg_1km,
+  select(obid, family, ad_month, municipality, district, ergg_1km,
          price, price_sqm, log_price_sqm, living_area, rooms, year_built, building_age,
          age_class, floor, n_floors, bathrooms, housing_fee, balcony, elevator,
          fitted_kitchen, cellar, guest_wc, condition, equipment, flat_type, offerer,
@@ -211,12 +212,18 @@ linked <- linked |>
          school_mun, ssi_median_mun, n_schools_mun, high_ssi_mun,
          ssi_median_kreis, high_ssi_kreis)
 
-analysis <- linked |>
+pooled <- linked |>
   filter(dist_km <= settings$max_dist_km) |>
-  log_step("Nearest elementary school within 2 km (final sample)")
+  log_step("Nearest elementary school within 2 km (pooled: all sizes)")
+
+analysis <- pooled |>
+  filter(family) |>
+  log_step("Family-sized: 3+ rooms and 60+ sqm (final sample)")
 
 saveRDS(analysis, file.path(path_processed, "apartments_ssi.rds"))
-saveRDS(linked,   file.path(path_processed, "apartments_ssi_anydist.rds"))  # donut design
+saveRDS(pooled,   file.path(path_processed, "apartments_ssi_pooled.rds"))   # all sizes
+saveRDS(filter(linked, family),
+        file.path(path_processed, "apartments_ssi_anydist.rds"))           # no 2 km rule
 saveRDS(schools,  file.path(path_processed, "schools_by_cell.rds"))   # reused by 01b
 write_csv(flow, file.path(path_tables, "sample_flow.csv"))
 

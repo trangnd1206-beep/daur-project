@@ -116,6 +116,24 @@ writeLines(kable(fmt_table(binary) |> rename(`High-SSI coefficient` = `SSI coeff
                  format = "pipe"),
            file.path(path_tables, "tab4a_binary_regressions.md"))
 
+# Pooled sample (all apartment sizes) next to the family-sized sample.
+# Shown side by side only; we do not test the difference formally.
+pooled <- readRDS(file.path(path_processed, "apartments_ssi_pooled.rds")) |> prepare()
+fe_main <- "~ municipality + ad_month"
+pv <- bind_rows(
+  ssi_row(run(paste("log_price_sqm ~ high_ssi_mun +", controls), pooled, fe_main),
+          "Above municipal median: pooled (all sizes)", pooled, term = "high_ssi_munTRUE"),
+  ssi_row(b3, "Above municipal median: family-sized", sales, term = "high_ssi_munTRUE"),
+  ssi_row(run(paste("log_price_sqm ~ ssi +", controls), pooled, fe_main),
+          "Per SSI level: pooled (all sizes)", pooled),
+  ssi_row(run(paste("log_price_sqm ~ ssi +", controls), sales, fe_main),
+          "Per SSI level: family-sized", sales)
+)
+write_csv(pv, file.path(path_tables, "tab4b_pooled_vs_family.csv"))
+writeLines(kable(fmt_table(pv) |> rename(Coefficient = `SSI coefficient`, `% effect` = `% per SSI level`),
+                 format = "pipe"),
+           file.path(path_tables, "tab4b_pooled_vs_family.md"))
+
 # Step B: per-level estimate (one SSI point)
 m1 <- run("log_price_sqm ~ ssi", sales)
 m2 <- run(paste("log_price_sqm ~ ssi +", controls), sales)
@@ -200,5 +218,5 @@ write_csv(robust, file.path(path_tables, "tab5_robustness.csv"))
 writeLines(kable(fmt_table(robust), format = "pipe"),
            file.path(path_tables, "tab5_robustness.md"))
 
-print(as.data.frame(fmt_table(binary))); print(as.data.frame(fmt_table(main))); print(as.data.frame(fmt_table(robust)))
+print(as.data.frame(fmt_table(binary))); print(as.data.frame(fmt_table(pv))); print(as.data.frame(fmt_table(main))); print(as.data.frame(fmt_table(robust)))
 message("Regression tables and figure written to output/.")

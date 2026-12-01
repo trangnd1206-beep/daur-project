@@ -50,7 +50,7 @@ save_fig <- function(plot, name, width = 8, height = 5) {
   ggsave(file.path(path_figures, name), plot, width = width, height = height,
          dpi = 200, bg = "white")
 }
-source_note <- "Source: RWI-GEO-RED (ImmobilienScout24) 2022, Schulministerium NRW. Apartments for sale with 3+ rooms."
+source_note <- "Source: RWI-GEO-RED (ImmobilienScout24) 2022, Schulministerium NRW. Apartments for sale, 3+ rooms and 60+ sqm."
 ssi_axis    <- "School Social Index of nearest elementary school (1 = least, 9 = most challenging)"
 
 # =============================================================================
@@ -109,6 +109,25 @@ tab2 <- describe_by(df, ssi)
 tab3 <- describe_by(df, ssi_group)
 write_csv(tab2, file.path(path_tables, "tab2_by_ssi_level.csv"))
 write_csv(tab3, file.path(path_tables, "tab3_by_ssi_group.csv"))
+
+# ---- Data diagnostics ----------------------------------------------------------
+# (a) How far are family apartments from their nearest elementary school?
+#     (sample before the 2 km rule; shows why a near-vs-far design is hard)
+anydist <- readRDS(file.path(path_processed, "apartments_ssi_anydist.rds"))
+tab_dist <- anydist |>
+  mutate(band = cut(dist_km, c(0, 0.5, 1, 2, 3, Inf), include.lowest = TRUE,
+                    labels = c("0-0.5 km", "0.5-1 km", "1-2 km", "2-3 km", "> 3 km"))) |>
+  count(band, name = "apartments") |>
+  mutate(share = round(100 * apartments / sum(apartments), 1))
+write_csv(tab_dist, file.path(path_tables, "tab_diag_distance.csv"))
+
+# (b) Missing information in the control variables (coded as "Unknown")
+tab_miss <- tibble(
+  variable = c("Year built", "Condition", "Equipment quality", "Flat type", "Floor"),
+  missing_pct = round(100 * c(mean(is.na(df$year_built)), mean(is.na(df$condition)),
+                              mean(is.na(df$equipment)), mean(is.na(df$flat_type)),
+                              mean(is.na(df$floor))), 1))
+write_csv(tab_miss, file.path(path_tables, "tab_diag_missing.csv"))
 
 # =============================================================================
 # Figures

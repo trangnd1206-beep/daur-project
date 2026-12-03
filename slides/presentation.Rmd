@@ -1,0 +1,240 @@
+---
+title: "School quality signals and apartment prices"
+subtitle: "The School Social Index and asking prices of family apartments in North Rhine-Westphalia"
+author: "Thanh Nguyen · Data Analysis Using R"
+date: "December 2026"
+output:
+  powerpoint_presentation:
+    slide_level: 2
+---
+
+```{r setup, include = FALSE}
+# Slides read the tables and figures produced by R/01-04, so run those first.
+knitr::opts_chunk$set(echo = FALSE, message = FALSE, warning = FALSE)
+library(readr); library(dplyr); library(knitr)
+tab  <- function(f) read_csv(here::here("output", "tables", f), show_col_types = FALSE)
+fig  <- function(f) here::here("output", "figures", f)
+pct  <- function(x) sprintf("%.1f%%", x)
+big  <- function(x) format(x, big.mark = ",")
+stars <- function(p) case_when(p < 0.01 ~ "***", p < 0.05 ~ "**", p < 0.1 ~ "*", TRUE ~ "")
+
+flow  <- tab("sample_flow.csv")
+dist  <- tab("tab_diag_distance.csv")
+miss  <- tab("tab_diag_missing.csv")
+bin   <- tab("tab4a_binary_regressions.csv")
+pv    <- tab("tab4b_pooled_vs_family.csv")
+main  <- tab("tab4_main_regressions.csv")
+rob   <- tab("tab5_robustness.csv")
+near  <- tab("tab8_near_apartments.csv")
+hcnt  <- tab("tab9a_donut_counts.csv")
+hdon  <- tab("tab9_donut_houses.csv")
+pyr   <- tab("tab7_panel_ssi_by_year.csv")
+
+n_final <- big(tail(flow$n, 1))
+bb  <- bin$pct_effect[3]
+b3  <- main$pct_effect[3]
+coef_cell <- function(coef, se, p) sprintf("%.3f%s (%.3f)", coef, stars(p), se)
+```
+
+## Research question
+
+**How is the School Social Index (SSI) of the nearest elementary school associated with asking prices per m² of family-sized apartments within 2 km of the school in NRW?**
+
+- Since 2022, NRW publishes an SSI for each school, from 1 (least) to 9 (most challenging), based on child poverty, non-German family language, migration and special needs
+- If families value schools, the SSI should show up in housing prices
+- Focus: **data**, **empirical design** and **what can (not) be identified**
+
+## Data
+
+- **Apartments for sale, 2022**: RWI-GEO-RED campus file (ImmobilienScout24 asking prices), location at **1 km grid** level, listing-level characteristics only
+- **Schools**: NRW school register and **SSI 2022** for all indexed primary schools
+- **Distances**: grid cell centre to the two nearest schools of each type
+- **Houses for sale, 2022**: used for the donut design
+- **Houses panel, 2007-2022**: extension (appendix)
+
+## Which apartments are family-sized?
+
+- **3 or more rooms**: living room plus at least two bedrooms, so there is a room for a child
+- **At least 60 m²**: drops small "3-room" flats with very small rooms
+- Robustness: 75 m² or more
+- We also show the **pooled sample** (all sizes) next to the family sample, without testing the difference formally
+
+## Sample construction
+
+```{r}
+flow |> mutate(n = big(n)) |> kable(col.names = c("Step", "Listings"))
+```
+
+::: notes
+Final sample: `r n_final` family-sized apartments. The biggest losses come from anonymised grid cells and from the missing SSI for the whole Cologne government district.
+:::
+
+## Diagnostics: SSI coverage
+
+```{r, out.width = "100%"}
+include_graphics(fig("fig1_sample_by_ssi.png"))
+```
+
+::: notes
+Few apartments are near SSI 8-9 schools, so those levels are noisy. No SSI values exist for the Cologne government district (Cologne, Bonn, Aachen, Leverkusen ...), so that region is missing entirely.
+:::
+
+## Diagnostics: distance and missing controls
+
+:::::: {.columns}
+::: {.column}
+**Distance to nearest primary school** (family apartments, before the 2 km rule)
+
+```{r}
+dist |> transmute(Distance = band, Apartments = big(apartments), `%` = share) |> kable()
+```
+:::
+::: {.column}
+**Controls missing in the listing** (coded as "Unknown")
+
+```{r}
+miss |> transmute(Variable = variable, `% missing` = missing_pct) |> kable()
+```
+:::
+::::::
+
+::: notes
+Almost every apartment has a school within 2 km, so a "within vs. beyond 2 km" comparison has almost no control group. Many listing controls are missing; we keep these apartments and code the missing values as their own category.
+:::
+
+## Diagnostics: apartments differ by SSI
+
+```{r, out.width = "100%"}
+include_graphics(fig("fig4_features_by_ssi.png"))
+```
+
+::: notes
+Near high-SSI schools, buildings are older and less often have a balcony or elevator, so listing controls are needed. The data contain only listing-level controls, no neighbourhood socio-economics.
+:::
+
+## Design 1: binary SSI comparison
+
+**log(price per m²) = α + β · HighSSI + X'γ + municipality FE + month FE + ε**
+
+- **HighSSI**: nearest school's SSI is above the **median of all indexed NRW primary schools in its municipality** (robustness: district median)
+- **Municipality FE** (gid2019) and listing-month FE
+- **X**: listing-level controls (size, rooms, age, condition, quality, type, floor, amenities)
+- **SEs clustered by nearest school** (school_ID)
+- Then: SSI as a number from 1 to 9
+
+## Design 2: separating school from neighbourhood
+
+- **Concern**: high-SSI schools are in poorer neighbourhoods, and we have no fine-grained socio-economic controls
+- **Apartments**: too few listings far from a school for a near-vs-far design, so we re-estimate Design 1 using only apartments **within 0.5 km** of their school
+- **Houses**: spread out enough for a **donut design**. Compare houses ≤ 0.5 km with houses 1-3 km from the **same** school (school FE), leaving out 0.5-1 km. Test whether the "near" premium differs by SSI
+
+## Donut design: houses per group
+
+```{r}
+hcnt |> tidyr::pivot_wider(names_from = distance_ring, values_from = n) |>
+  transmute(`School type` = ssi_type, `Near (≤ 0.5 km)` = big(near), `Far (1-3 km)` = big(far)) |>
+  kable()
+```
+
+::: notes
+Only houses whose nearest school has listings both near and far are used, so that school fixed effects can compare them.
+:::
+
+## Result: apartments near an above-median school are `r pct(abs(bb))` cheaper
+
+```{r}
+bin |>
+  transmute(Model = model,
+            `High SSI: coef. (SE)` = coef_cell(coef, se, p_value),
+            `% difference` = pct(pct_effect),
+            N = big(n)) |>
+  kable()
+```
+
+::: notes
+Model 3 is the preferred specification. Per SSI level, the same specification gives `r pct(b3)`. Significance: *** p < 0.01.
+:::
+
+## Pooled vs. family-sized apartments
+
+```{r}
+pv |>
+  transmute(Specification = model,
+            `Coef. (SE)` = coef_cell(coef, se, p_value),
+            `% effect` = pct(pct_effect),
+            N = big(n)) |>
+  kable()
+```
+
+::: notes
+All with controls, municipality and month FE. The estimates are slightly larger for family-sized apartments; we do not test the difference formally.
+:::
+
+## Apartments close to the school (≤ 0.5 km)
+
+```{r}
+near |>
+  transmute(Sample = model, Measure = term,
+            `Coef. (SE)` = coef_cell(coef, se, p_value),
+            `% effect` = pct(pct),
+            N = big(n)) |>
+  kable()
+```
+
+::: notes
+Restricting to apartments clearly in the school's immediate area makes the estimate larger, not smaller.
+:::
+
+## Houses: donut design with school fixed effects
+
+```{r, out.width = "100%"}
+include_graphics(fig("fig9_donut_houses.png"))
+```
+
+::: notes
+Near x high SSI: `r pct(hdon$pct[hdon$term == "Near x high SSI"])` (p = `r sprintf("%.2f", hdon$p_value[hdon$term == "Near x high SSI"])`). Near x SSI per level: `r pct(hdon$pct[hdon$term == "Near x SSI (per level)"])` (p = `r sprintf("%.2f", hdon$p_value[hdon$term == "Near x SSI (per level)"])`). Within the same school's area, houses close to a high-SSI school are not cheaper than houses farther away. This suggests that much of the cross-sectional gap reflects neighbourhood differences rather than the school itself.
+:::
+
+## Robustness (Design 1, SSI per level)
+
+```{r}
+rob |>
+  transmute(Specification = model,
+            `% per SSI level` = pct(pct_effect),
+            `Coef. (SE)` = coef_cell(coef, se, p_value),
+            N = big(n)) |>
+  kable()
+```
+
+::: notes
+* Rental and sale apartments differ systematically (location, size, quality, buyers vs. tenants), so the rent estimate is not directly comparable.
+:::
+
+## What we can and cannot identify
+
+- **Robust association**: apartments near above-median SSI schools are about `r pct(abs(bb))` cheaper within the same municipality, across samples and specifications
+- **Not causal**: only listing-level controls exist. The house donut design finds **no extra price drop close to high-SSI schools**, so the gap likely reflects neighbourhoods more than schools
+- Asking prices, 1 km grid locations, no SSI for the Cologne government district
+- Sale and rent estimates are not directly comparable
+
+## Appendix: SSI levels
+
+```{r, out.width = "100%"}
+include_graphics(fig("fig6_ssi_level_effects.png"))
+```
+
+## Appendix: the gap over time (houses, 2007-2022)
+
+```{r, out.width = "100%"}
+include_graphics(fig("fig8_panel_ssi_gap_by_year.png"))
+```
+
+::: notes
+Houses in Dortmund, Duisburg, Düsseldorf and Essen. About `r pct(mean(pyr$pct))` per SSI level on average, with no significant trend. Assumes the 2022 SSI applies to earlier years.
+:::
+
+## Appendix: raw price gradient
+
+```{r, out.width = "100%"}
+include_graphics(fig("fig2_price_by_ssi.png"))
+```
